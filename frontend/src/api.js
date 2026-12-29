@@ -1,0 +1,6 @@
+import axios from 'axios';
+const api = axios.create({ baseURL: import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api' });
+api.interceptors.request.use(config => { const token = localStorage.getItem('eshwar_access'); if (token) config.headers.Authorization = `Bearer ${token}`; return config; });
+api.interceptors.response.use(r => r, async error => { const original = error.config; if (error.response?.status === 401 && !original._retried) { const refresh = localStorage.getItem('eshwar_refresh'); if (refresh) { original._retried = true; try { const result = await axios.post(`${api.defaults.baseURL}/auth/token/refresh/`, { refresh }); localStorage.setItem('eshwar_access', result.data.access); if (result.data.refresh) localStorage.setItem('eshwar_refresh', result.data.refresh); original.headers.Authorization = `Bearer ${result.data.access}`; return api(original); } catch { localStorage.removeItem('eshwar_access'); localStorage.removeItem('eshwar_refresh'); localStorage.removeItem('eshwar_user'); } } } return Promise.reject(error); });
+export const messageOf = e => e?.response?.data?.detail || (typeof e?.response?.data === 'object' ? Object.values(e.response.data).flat().join(' ') : null) || 'Something went wrong. Please try again.';
+export default api;
