@@ -20,6 +20,8 @@ class Order(models.Model):
     payment_method = models.CharField(max_length=20, default="COD")
     payment_status = models.CharField(max_length=20, default="UNPAID")
     subtotal_paise = models.PositiveIntegerField()
+    coupon_code = models.CharField(max_length=40, blank=True)
+    discount_paise = models.PositiveIntegerField(default=0)
     delivery_paise = models.PositiveIntegerField(default=0)
     total_paise = models.PositiveIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)

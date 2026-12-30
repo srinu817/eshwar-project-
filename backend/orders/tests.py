@@ -23,6 +23,7 @@ class CutoffAndCheckoutTests(TestCase):
         category = Category.objects.create(name="Fresh Mutton", slug="fresh-mutton")
         product = Product.objects.create(category=category, name="Shoulder", slug="shoulder", price_per_kg=90000, stock_grams=1500)
         DeliveryConfig.objects.create(delivery_charge_paise=4900, minimum_order_paise=0)
+        ShopSettings.objects.create(latitude=17.385, longitude=78.4867)
         date = next_available_date().isoformat()
         order = create_order(user, {"customer_name": "Buyer", "phone": "9876543210", "fulfilment": "DELIVERY", "address": "12 Market Road", "scheduled_date": date, "pincode": "500001", "delivery_latitude": 17.385, "delivery_longitude": 78.4867, "items": [{"product_id": product.id, "quantity_grams": 500}]})
         product.refresh_from_db()
@@ -32,6 +33,29 @@ class CutoffAndCheckoutTests(TestCase):
         self.assertEqual(order.items.get().price_per_kg_paise, 90000)
         self.assertAlmostEqual(float(order.delivery_latitude), 17.385, places=6)
         self.assertAlmostEqual(float(order.delivery_longitude), 78.4867, places=6)
+
+    def test_delivery_is_restricted_to_ten_km_and_requires_a_pin(self):
+        user = User.objects.create_user(username="nearby", password="a-long-safe-pass-472!", role=User.Role.CUSTOMER)
+        category = Category.objects.create(name="Ribs", slug="ribs")
+        product = Product.objects.create(category=category, name="Ribs", slug="ribs-cut", price_per_kg=90000, stock_grams=1000)
+        ShopSettings.objects.create(latitude=17.385, longitude=78.4867)
+        base = {"phone": "9876543210", "address": "Market Road", "pincode": "500001", "fulfilment": "DELIVERY", "scheduled_date": next_available_date().isoformat(), "items": [{"product_id": product.id, "quantity_grams": 500}]}
+        with self.assertRaisesMessage(Exception, "Select your delivery pin"):
+            create_order(user, base)
+        with self.assertRaisesMessage(Exception, "only within 10 km"):
+            create_order(user, {**base, "delivery_latitude": 17.50, "delivery_longitude": 78.4867})
+
+    def test_coupon_discount_is_recalculated_on_order(self):
+        from coupons.models import Coupon
+        user = User.objects.create_user(username="couponbuyer", password="a-long-safe-pass-472!", role=User.Role.CUSTOMER)
+        category = Category.objects.create(name="Leg", slug="leg")
+        product = Product.objects.create(category=category, name="Leg", slug="leg-cut", price_per_kg=90000, stock_grams=1000)
+        Coupon.objects.create(code="SAVE10", discount_type="PERCENT", discount_value=10, minimum_order_paise=0)
+        order = create_order(user, {"phone": "9876543210", "fulfilment": "PICKUP", "scheduled_date": next_available_date().isoformat(), "coupon_code": "save10", "items": [{"product_id": product.id, "quantity_grams": 500}]})
+        self.assertEqual(order.coupon_code, "SAVE10")
+        self.assertEqual(order.subtotal_paise, 45000)
+        self.assertEqual(order.discount_paise, 4500)
+        self.assertEqual(order.total_paise, 40500)
 
     def test_customer_order_cannot_exceed_stock(self):
         user = User.objects.create_user(username="buyer2", password="a-long-safe-pass-472!", role=User.Role.CUSTOMER)

@@ -18,7 +18,7 @@ function loadGoogleMaps(key) {
   return googleMapsPromise;
 }
 
-function GoogleMapPicker({ apiKey, value, onChange }) {
+function GoogleMapPicker({ apiKey, value, onChange, shopLocation }) {
   const elementRef = useRef(null);
   const mapRef = useRef(null);
   const markerRef = useRef(null);
@@ -28,9 +28,10 @@ function GoogleMapPicker({ apiKey, value, onChange }) {
     let active = true;
     loadGoogleMaps(apiKey).then(maps => {
       if (!active || !elementRef.current) return;
-      const initial = value ? { lat: value.latitude, lng: value.longitude } : { lat: 20.5937, lng: 78.9629 };
-      const map = new maps.Map(elementRef.current, { center: initial, zoom: value ? 16 : 5, mapTypeControl: false, streetViewControl: false, fullscreenControl: true });
+      const initial = value ? { lat: value.latitude, lng: value.longitude } : shopLocation ? { lat: shopLocation.latitude, lng: shopLocation.longitude } : { lat: 20.5937, lng: 78.9629 };
+      const map = new maps.Map(elementRef.current, { center: initial, zoom: value ? 16 : shopLocation ? 12 : 5, mapTypeControl: false, streetViewControl: false, fullscreenControl: true });
       mapRef.current = map;
+      if (shopLocation) new maps.Circle({ map, center: { lat: shopLocation.latitude, lng: shopLocation.longitude }, radius: 10000, strokeColor: '#376b4b', strokeOpacity: 0.8, strokeWeight: 2, fillColor: '#719575', fillOpacity: 0.08, clickable: false });
       if (value) markerRef.current = new maps.Marker({ map, position: initial, draggable: true, title: 'Delivery location' });
       map.addListener('click', event => {
         if (!event.latLng) return;
@@ -46,7 +47,7 @@ function GoogleMapPicker({ apiKey, value, onChange }) {
       setState({ loading: false, error: '' });
     }).catch(error => { if (active) setState({ loading: false, error: error.message || 'Google Maps could not load.' }); });
     return () => { active = false; };
-  }, [apiKey]);
+  }, [apiKey, shopLocation?.latitude, shopLocation?.longitude]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -75,8 +76,8 @@ function GoogleMapPicker({ apiKey, value, onChange }) {
   </div>;
 }
 
-export default function DeliveryMap({ value, onChange }) {
+export default function DeliveryMap({ value, onChange, shopLocation }) {
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY?.trim();
-  if (!apiKey) return <div><p className="mb-2 rounded-lg bg-[#f7f6f0] p-3 text-xs text-[#6c756d]">Google Maps key not configured yet. The free pin picker works until the key is added.</p><Suspense fallback={<div className="h-[300px] animate-pulse rounded-xl bg-[#ebe8de]"/>}><OpenStreetMapPicker value={value} onChange={onChange}/></Suspense></div>;
-  return <GoogleMapPicker apiKey={apiKey} value={value} onChange={onChange}/>;
+  if (!apiKey) return <div><p className="mb-2 rounded-lg bg-[#f7f6f0] p-3 text-xs text-[#6c756d]">Google Maps key not configured yet. The free pin picker works until the key is added.</p><Suspense fallback={<div className="h-[300px] animate-pulse rounded-xl bg-[#ebe8de]"/>}><OpenStreetMapPicker value={value} onChange={onChange} shopLocation={shopLocation}/></Suspense></div>;
+  return <GoogleMapPicker apiKey={apiKey} value={value} onChange={onChange} shopLocation={shopLocation}/>;
 }

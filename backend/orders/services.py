@@ -1,14 +1,25 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
+from math import asin, cos, radians, sin, sqrt
 from zoneinfo import ZoneInfo
 from django.db import transaction
 from django.db.models import F
 from rest_framework.exceptions import ValidationError
 from products.models import Product
 from delivery.models import DeliveryConfig
+from coupons.services import coupon_discount
 from shop_settings.models import ShopSettings
 from .models import Order, OrderItem, StatusHistory
 from inventory.models import StockMovement
+
+DELIVERY_RADIUS_KM = 10
+
+
+def distance_km(latitude1, longitude1, latitude2, longitude2):
+    lat1, lon1, lat2, lon2 = map(radians, map(float, (latitude1, longitude1, latitude2, longitude2)))
+    lat_delta, lon_delta = lat2 - lat1, lon2 - lon1
+    value = sin(lat_delta / 2) ** 2 + cos(lat1) * cos(lat2) * sin(lon_delta / 2) ** 2
+    return 6371 * 2 * asin(sqrt(min(1.0, value)))
 
 def next_available_date(now=None):
     now = now or datetime.now(ZoneInfo("Asia/Kolkata"))
@@ -55,8 +66,16 @@ def create_order(user, data):
     if latitude is not None:
         try: latitude, longitude = Decimal(str(latitude)), Decimal(str(longitude))
         except (InvalidOperation, TypeError, ValueError): raise ValidationError({"location": "The selected map location is invalid."})
-        if not Decimal("-90") <= latitude <= Decimal("90") or not Decimal("-180") <= longitude <= Decimal("180"):
+        if not latitude.is_finite() or not longitude.is_finite() or not Decimal("-90") <= latitude <= Decimal("90") or not Decimal("-180") <= longitude <= Decimal("180"):
             raise ValidationError({"location": "The selected map location is outside valid coordinates."})
+    if fulfilment == "DELIVERY":
+        shop = ShopSettings.objects.first()
+        if not shop or shop.latitude is None or shop.longitude is None:
+            raise ValidationError({"location": "The shop delivery location has not been configured yet. Please contact the shop."})
+        if latitude is None:
+            raise ValidationError({"location": "Select your delivery pin on the map so we can confirm it is within 10 km."})
+        if distance_km(shop.latitude, shop.longitude, latitude, longitude) > DELIVERY_RADIUS_KM:
+            raise ValidationError({"location": "Delivery is available only within 10 km of the shop."})
     if fulfilment == "PICKUP" and delivery_cfg and not delivery_cfg.pickup_enabled: raise ValidationError("Pickup is currently unavailable.")
     if fulfilment == "DELIVERY" and delivery_cfg and delivery_cfg.pincodes and data.get("pincode") not in delivery_cfg.pincodes: raise ValidationError({"pincode": "Delivery is not available for this pincode."})
     items = data.get("items", [])
@@ -73,8 +92,13 @@ def create_order(user, data):
         subtotal += line; resolved.append((product, grams, line))
     minimum = delivery_cfg.minimum_order_paise if delivery_cfg else 0
     if subtotal < minimum: raise ValidationError({"items": f"Minimum order value is ₹{minimum / 100:.0f}."})
+    coupon_code = str(data.get("coupon_code", "")).strip()
+    discount = 0
+    if coupon_code:
+        coupon, discount = coupon_discount(coupon_code, subtotal)
+        coupon_code = coupon.code
     fee = 0 if fulfilment == "PICKUP" else (delivery_cfg.delivery_charge_paise if delivery_cfg else 0)
-    order = Order.objects.create(user=user, customer_name=customer_name, phone=phone, address=data.get("address", ""), pincode=data.get("pincode", ""), delivery_latitude=latitude, delivery_longitude=longitude, fulfilment=fulfilment, scheduled_date=requested, time_slot=data.get("time_slot", ""), payment_method="COD", subtotal_paise=subtotal, delivery_paise=fee, total_paise=subtotal+fee)
+    order = Order.objects.create(user=user, customer_name=customer_name, phone=phone, address=data.get("address", ""), pincode=data.get("pincode", ""), delivery_latitude=latitude, delivery_longitude=longitude, fulfilment=fulfilment, scheduled_date=requested, time_slot=data.get("time_slot", ""), payment_method="COD", subtotal_paise=subtotal, coupon_code=coupon_code, discount_paise=discount, delivery_paise=fee, total_paise=subtotal-discount+fee)
     for product, grams, line in resolved:
         changed = Product.objects.filter(pk=product.pk, stock_grams__gte=grams).update(stock_grams=F("stock_grams")-grams)
         if not changed: raise ValidationError(f"{product.name} no longer has enough stock. Please review your basket.")
