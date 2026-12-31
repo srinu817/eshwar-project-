@@ -51,9 +51,9 @@ The Django settings module is `config.settings` (`backend/config/wsgi.py`). No R
 Set these backend environment variables in Render:
 
 ```text
-DJANGO_DEBUG=0
+DEBUG=False
 DJANGO_SECRET_KEY=<generate a unique random secret; do not commit it>
-DJANGO_ALLOWED_HOSTS=backend-ja3y.onrender.com
+ALLOWED_HOSTS=backend-ja3y.onrender.com
 CORS_ALLOWED_ORIGINS=https://frontend-5hw2.onrender.com,https://backend-ja3y.onrender.com
 CSRF_TRUSTED_ORIGINS=https://frontend-5hw2.onrender.com,https://backend-ja3y.onrender.com
 DATABASE_URL=<copy the existing database's Internal Database URL from Render>
@@ -68,7 +68,9 @@ Use the existing Render database's connection URL; do not create or replace the 
 - Publish Directory: `dist`
 - Build-time environment variable: `VITE_API_BASE_URL=https://backend-ja3y.onrender.com/api`
 
-Vite embeds this value during the frontend build, so redeploy the static site after changing it. The API client keeps the existing `/api/...` endpoints and still accepts the old `VITE_API_URL` name for local compatibility.
+Vite embeds this value during the frontend build, so redeploy the static site after changing it. The API client uses only `VITE_API_BASE_URL`; local development can set it in `frontend/.env` or use the Vite default.
+
+For React Router direct links such as `/register` and `/admin/login`, add a Render Static Site rewrite rule: source `/*`, destination `/index.html`, action `Rewrite`.
 
 ### Migrations and initial production admin
 

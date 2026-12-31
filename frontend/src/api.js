@@ -1,5 +1,5 @@
 import axios from 'axios';
-const configuredApiBase = (import.meta.env.VITE_API_BASE_URL || import.meta.env.VITE_API_URL || '').trim();
+const configuredApiBase = (import.meta.env.VITE_API_BASE_URL || '').trim();
 const defaultApiBase = import.meta.env.DEV ? 'http://127.0.0.1:8000/api' : 'https://backend-ja3y.onrender.com/api';
 const trimmedApiBase = (configuredApiBase || defaultApiBase).trim().replace(/\/+$/, '');
 const baseURL = /\/api$/i.test(trimmedApiBase) ? trimmedApiBase : `${trimmedApiBase}/api`;

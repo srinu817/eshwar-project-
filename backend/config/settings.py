@@ -13,8 +13,24 @@ if env_file.exists():
         if line and not line.startswith("#") and "=" in line:
             key, value = line.split("=", 1)
             os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
-IS_RENDER = os.environ.get("RENDER", "").lower() == "true"
-DEBUG = os.environ.get("DJANGO_DEBUG", "0" if IS_RENDER else "1") == "1"
+IS_RENDER = os.environ.get("RENDER", "").strip().lower() == "true"
+
+
+def boolean_environment(name, default, legacy_name=None):
+    value = os.environ.get(name)
+    if value is None and legacy_name:
+        value = os.environ.get(legacy_name)
+    normalized = (value if value is not None else default).strip().lower()
+    if normalized in ("1", "true", "yes", "on"):
+        return True
+    if normalized in ("0", "false", "no", "off"):
+        return False
+    raise ImproperlyConfigured(f"{name} must be set to true or false.")
+
+
+DEBUG = boolean_environment("DEBUG", "0" if IS_RENDER else "1", legacy_name="DJANGO_DEBUG")
+if IS_RENDER and DEBUG:
+    raise ImproperlyConfigured("DEBUG must be false on Render.")
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     if IS_RENDER or not DEBUG:
@@ -26,7 +42,10 @@ def csv_environment(name, default):
     return [value.strip().rstrip("/") for value in os.environ.get(name, default).split(",") if value.strip()]
 
 
-ALLOWED_HOSTS = csv_environment("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,backend-ja3y.onrender.com")
+ALLOWED_HOSTS = csv_environment(
+    "ALLOWED_HOSTS",
+    os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1,backend-ja3y.onrender.com"),
+)
 render_hostname = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
 if render_hostname and render_hostname not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(render_hostname)
